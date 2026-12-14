@@ -4,6 +4,8 @@ This repository contains the scripts for  phasing and imputation of WGS data seq
 
 Bionformatic analyses regarding sequencing reads quality assessment, filtering and alignments, and variant calling and filtering can be found at [Data_preprocessing_alignment](https://github.com/luciamayorf/Data_preprocessing_alignment) and [Variant_calling_and_filtering](https://github.com/luciamayorf/Variant_calling_and_filtering) repositories.
 
+DESDE LA PARTE DE LA IMPUTAICÓN ESTÁ BIEN. REVISAR PUESTA EN FASE Y LIFTOVER.
+
 
 ## 1. Reference panel VCF phasing
 
@@ -92,7 +94,6 @@ NOTE: these analyses were performed with version 1.2 of reference genome. The on
 
 ---
 
-ESTO ESTÁ REVISADO Y BIEN
 
 ## 2. Imputation with GLIMPSE1
 
@@ -270,7 +271,8 @@ done
 
 ## MaxGP filtering (PER SAMPLE QC)
 
-IMPORTANT: for this filter, we don't take into account the samples from the reference panel, as they don't have maxGP values and therefore they cannot be set as missing.
+IMPORTANT: for this filter, we don't take into account the samples from the reference panel, as they don't have maxGP values and therefore they cannot be set as missing. 
+First, we filter out variants for each of the maxGP filters from the individual VCFs with (filter_maxGP.sh)[https://github.com/luciamayorf/Phasing_and_imputation/blob/main/scripts/imputation/filter_maxGP.sh]. Then, we merge oall the individual VCFs so that we obtain missing genotypes with (merging_filter_maxGP.sh)[https://github.com/luciamayorf/Phasing_and_imputation/blob/main/scripts/imputation/merging_filter_maxGP.sh].
 
 ```bash
 # First, separate the VCF in individual files to remove genotypes with different maxGP filters.
@@ -289,4 +291,105 @@ done
 rm filters/temp_*.vcf.gz filters/temp_*.vcf.gz.csi     
 ```
 
+To obtain a individual metric of the maxGP per sample, like the proportion of genotypes with a maxGP>0.9, we use the custom script (metrics_filter_maxGP.sh)[[https://github.com/luciamayorf/Phasing_and_imputation/tree/main/scripts/imputation/](https://github.com/luciamayorf/Phasing_and_imputation/blob/main/scripts/imputation/metrics_filter_maxGP.sh)]. 
+
+```bash
+# Get the values of the maxGP per sample
+vcf=epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs.vcf.gz
+bcftools query -f '[%SAMPLE=%GP\n]' ${vcf} | awk -F'=' '{split($2,a,","); print $1, (a[1]>a[2])?(a[1]>a[3]?a[1]:a[3]):(a[2]>a[3]?a[2]:a[3])}' > imp_metrics/maxGP_per_sample.txt
+bgzip -f imp_metrics/maxGP_per_sample.txt
+
+# Get the proportion of genotypes with a maxGP above 0.9 to obtain individual metrics.
+for maxgp_filter in 0.70 0.80 0.90 0.95 0.99; do
+  sbatch --mem=100MB -t 14:00:00 ./metrics_filter_maxGP.sh ${maxgp_filter} ${vcf}
+done
+```
+
+## Mendelian inconsistencies
+
+We need to recode the information in the VCF file to the PLINK format. 
+
+```bash
+# Recoding the genotypes to the PLINK format
+plink --vcf epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.vcf.gz --recode --allow-extra-chr --vcf-half-call m --double-id --out mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs
+
+#remove hidden characters in the pedigree file (introduced by Excel)
+sed -i 's/\r//g' mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt
+
+# Add the pedigree information to the PED file
+rm -f mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.ped
+while read line ; do
+  SAMPLE=$(echo $line | cut -d " " -f2)
+  if cut -f2 mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt | grep -q "$SAMPLE"; then
+    echo "Sample $SAMPLE found in pedigree file"
+    NEW_FID=$(echo "0")
+    NEW_PID=$(awk -v sample="$SAMPLE" '$2 == sample {print $3}' mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt)
+    NEW_MID=$(awk -v sample="$SAMPLE" '$2 == sample {print $4}' mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt)
+    NEW_SEX=$(awk -v sample="$SAMPLE" '$2 == sample {print $5}' mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt)
+    NEW_AFF=$(awk -v sample="$SAMPLE" '$2 == sample {print $6}' mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt)
+    GENOTYPES=$(echo $line | cut -f7- -d' ')
+    echo -e "${NEW_FID}\t${SAMPLE}\t${NEW_PID}\t${NEW_MID}\t${NEW_SEX}\t${NEW_AFF}\t${GENOTYPES}" >> mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.ped
+    else 
+    echo "Sample $SAMPLE not found in pedigree file"
+    echo "$line" >> mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.ped
+  fi
+done < mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.ped 
+
+# change the map file name to match the new ped file name
+mv mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.map mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.map
+
+# change chromosome names to numbers
+while read line; do
+  OLD_CHR=$(echo "$line" | cut -f 1)
+  echo "Old chromosome: $OLD_CHR"
+  NEW_CHR=$(echo "$line" | cut -f 2)
+  echo "New chromosome: $NEW_CHR"
+  sed -i "s/^${OLD_CHR}\b/${NEW_CHR}/" mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.map
+done < /mnt/netapp2/Store_csebdjgl/reference_genomes/lynx_pardinus_mLynPar1.3/mLynPar1.3.autosomes_numbers.txt
+
+# Transform ped/map to bed/bim/fam and exclude samples with very low coverage (<0.1x)
+awk '$8 < 0.1' <(sed 's/,/./' mendel_errors/pedigree_epil_medcov_gp_don_lib3c_lib4_lib5_KING_complete.txt) | awk '{print "0\t"$2}' > mendel_errors/samples_exclude_01x_pedigree.txt 
+plink --file mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree --make-bed --out mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree --allow-extra-chr --remove mendel_errors/samples_exclude_01x_pedigree.txt 
+
+```
+
+Calculate mendelian inconsistencies with KING, across 476 parent-offspring pairs and 177 trios, and 249 full-sibling pairs:
+```bash
+# PER SAMPLE:
+/mnt/netapp1/Store_CSIC/home/csic/eye/lmf/king -b mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.bed --bysample --bySNP --prefix
+
+# per SNP 
+echo -e "NErr_filter\tTrio_N_snps_kept\tTrio_percentage_kept\tPO_N_snps_kept\tPO_percentage_kept" > mendel_errors/mendel_errors_SNPs_filters_nerrors.txt
+for n_errors in 0 1 2 3 4 5 7 10; do
+  echo "Processing filter $n_errors"
+
+  N_SNPS_TRIO=$(cut -f19 -d' ' mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.bySNP.txt | tail -n+2 | awk -v error="$n_errors" '$1 <= error' | wc -l)
+  PERCENTAGE_TRIO=$(echo "scale=4; ${N_SNPS_TRIO}/1259112*100" | bc)
+  N_SNPS_PO=$(cut -f14 -d' ' mendel_errors/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes_phased.freqs.pedigree.bySNP.txt | tail -n+2 | awk -v error="$n_errors" '$1 <= error' | wc -l)
+  PERCENTAGE_PO=$(echo "scale=4; ${N_SNPS_PO}/1259112*100" | bc)
+  echo -e "${n_errors}\t${N_SNPS_TRIO}\t${PERCENTAGE_TRIO}\t${N_SNPS_PO}\t${PERCENTAGE_PO}%" >> mendel_errors/mendel_errors_SNPs_filters_nerrors.txt
+
+done
+```
+
+| NErr_filter | Trio_N_snps_kept | Trio_percentage_kept | PO_N_snps_kept | PO_percentage_kept |
+|:-----------:|:----------------:|:--------------------:|:--------------:|:------------------:|
+| 0           | 1194324          | 94.85%               | 1203895        | 95.61%             |
+| 1           | 1238462          | 98.35%               | 1231678        | 97.82%             |
+| 2           | 1247137          | 99.04%               | 1241029        | 98.56%             |
+| 3           | 1251093          | 99.36%               | 1245872        | 98.94%             |
+| 4           | 1253895          | 99.58%               | 1248867        | 99.18%             |
+| 5           | 1255471          | 99.71%               | 1250875        | 99.34%             |
+| 7           | 1257109          | 99.84%               | 1253503        | 99.55%             |
+| 10          | 1258249          | 99.93%               | 1255991        | 99.75%             |
+
+## Running ADMIXTURE to determine ancestry
+
+```bash
+# LD thinning
+plink --file admixture/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs --allow-extra-chr --set-missing-var-ids @:#  --indep-pairwise 50 10 0.2 --out admixture/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs   
+plink --file admixture/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs --allow-extra-chr --make-bed --exclude admixture/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs.prune.out --out admixture/epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs_pruned
+
+admixture epil_medcov_gp_don_lib3c_lib4_lib5_refpanel_autosomes.freqs_pruned.bed 2
+```
 
