@@ -52,7 +52,7 @@ while IFS="" read -r LINE || [ -n "$LINE" ]; do
     # Perform phasing and imputation and index the output
     GLIMPSE_phase --input ${VCFgl} --reference ${VCF_REF} \
     --map /mnt/lustre/hsm/nlsas/notape/home/csic/ebd/jgl/lynx_genome/lynx_data/mLynPar1.2_ref_vcfs/novogene_lp_sept23/gmaps/c_lp_all_novogene_sept23_mLynPar1.2_ref.filter5_QUAL20_rd.miss_originalnames_${CHR}.gmap \
-    --input-region ${IRG} --output-region ${ORG} --output ${OUT}
+    --ne 10 --input-region ${IRG} --output-region ${ORG} --output ${OUT}
     bcftools index -f ${OUT}
 
 done < ${CHUNK_FILE}
