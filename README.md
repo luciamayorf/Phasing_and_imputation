@@ -4,8 +4,7 @@ This repository contains the scripts for  phasing and imputation of WGS data seq
 
 Bionformatic analyses regarding sequencing reads quality assessment, filtering and alignments, and variant calling and filtering can be found at [Data_preprocessing_alignment](https://github.com/luciamayorf/Data_preprocessing_alignment) and [Variant_calling_and_filtering](https://github.com/luciamayorf/Variant_calling_and_filtering) repositories.
 
-DESDE LA PARTE DE LA IMPUTAICÓN ESTÁ BIEN. REVISAR PUESTA EN FASE Y LIFTOVER.
-
+---
 
 ## 1. Reference panel VCF phasing
 
@@ -90,7 +89,7 @@ grep -E "##INFO|##FORMAT" c_lp_all_novogene_sept23_mLynPar1.2_ref.filter5_QUAL20
 grep -v "##" c_lp_all_novogene_sept23_mLynPar1.2_ref.filter5_QUAL20_rd.miss.phased.vcf >> c_lp_all_novogene_sept23_mLynPar1.2_ref.filter5_QUAL20_rd.miss.phased.fixed.vcf
 ```
 
-NOTE: these analyses were performed with version 1.2 of reference genome. The only difference with version 1.3 is that chromosome B2 had to be reverse-complemented to be in the same orientation as Felis Catus. To obtain the reverse complement of all the variants within that chromosome, we simply perform a liftover of the reference panel VCF.
+NOTE: these analyses were performed with version 1.2 of reference genome. The only difference with version 1.3 is that chromosome B2 had to be reverse-complemented to be in the same orientation as Felis Catus reference genome. To obtain the reverse complement of all the variants within that chromosome, we simply perform a liftover of the reference panel VCF. To see details on the code used, see section "Merging imputed data with the reference panel samples")
 
 ---
 
@@ -195,7 +194,7 @@ bcftools concat $(find epil_medcov_gp_don_lib3c_lib4_lib5/GLIMPSE_sample -name "
 bcftools index -f epil_medcov_gp_don_lib3c_lib4_lib5/GLIMPSE_sample/epil_medcov_gp_don_lib3c_lib4_lib5_autosomes_phased.bcf
 ```
 
-## Merging with the reference panel samples
+## Merging imputed data with the reference panel samples
 
 We need to do the liftover from mLynPar1.2 to mLynPar1.3 again for the unphased reference panel in order to have the data corrected for merging the reference panel with the imputed data.
 
@@ -383,7 +382,7 @@ done
 | 7           | 1257109          | 99.84%               | 1253503        | 99.55%             |
 | 10          | 1258249          | 99.93%               | 1255991        | 99.75%             |
 
-## Running ADMIXTURE to determine ancestry
+## Running ADMIXTURE to determine genomic ancestry
 
 ```bash
 # LD thinning
