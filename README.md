@@ -1,6 +1,6 @@
 # Phasing and imputation
 
-This repository contains the scripts for  phasing and imputation of WGS data sequenced at low-coverage, using a reference panel of 50 individuals of high-coverage (~35X) Iberian lynx individuals (see [Imputation in the Wild: Genome-Wide Robustness and Fine-Scale Limitations of Low-Coverage Genomes in Endangered Species](https://onlinelibrary.wiley.com/doi/full/10.1111/1755-0998.70179) for details). 
+This repository contains the scripts for  phasing and imputation of WGS data sequenced at low-coverage, using a reference panel of 50 individuals of high-coverage (~35X) Iberian lynx individuals (see [Imputation in the Wild: Genome-Wide Robustness and Fine-Scale Limitations of Low-Coverage Genomes in Endangered Species](https://onlinelibrary.wiley.com/doi/full/10.1111/1755-0998.70179) for reference panel generation details). 
 
 Bionformatic analyses regarding sequencing reads quality assessment, filtering and alignments, and variant calling and filtering can be found at [Data_preprocessing_alignment](https://github.com/luciamayorf/Data_preprocessing_alignment) and [Variant_calling_and_filtering](https://github.com/luciamayorf/Variant_calling_and_filtering) repositories.
 
