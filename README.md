@@ -1,6 +1,6 @@
 # Phasing_and_imputation
 
-This repository contains the scripts for  phasing and imputation of WGS data sequenced at low-coverage, using a reference panel of 50 individuals of high-coverage   (~25X) Iberian lynx individuals. 
+This repository contains the scripts for  phasing and imputation of WGS data sequenced at low-coverage, using a reference panel of 50 individuals of high-coverage (~35X) Iberian lynx individuals. 
 
 
 ## 1. Reference panel VCF phasing
